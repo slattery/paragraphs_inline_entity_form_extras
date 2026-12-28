@@ -1,10 +1,12 @@
----
-core_version_requirement: '^9 || ^10'
-description: 'UI helpers for paragraph behaviors on embedded paragraphs, finds embedded paragraphs on a node and populates parent information.'
 name: 'Paragraphs Inline Entity Form Extras'
-package: 'YSE Web Operations'
 type: module
-version: 1.1.0
+description: 'Finds paragraphs embedded in text fields, stores them on the node, and shows paragraph behaviors in the embed forms.'
+package: 'YSE Web Operations'
+version: v3.0.0
+core_version_requirement: ^11.5
 dependencies:
-  - paragraphs_inline_entity_form:paragraphs_inline_entity_form
+  - drupal:filter
+  - drupal:node
   - entity_embed:entity_embed
+  - paragraphs:paragraphs
+  - paragraphs_inline_entity_form:paragraphs_inline_entity_form

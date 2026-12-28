@@ -5,9 +5,7 @@ dependencies:
     - field.field.paragraph.paragraphs_ief_carrier.field_ief_workpiece
     - paragraphs.paragraphs_type.paragraphs_ief_carrier
   module:
-    - entity_form_field_label
     - paragraphs
-    - paragraphs_features
 id: paragraph.paragraphs_ief_carrier.default
 targetEntityType: paragraph
 bundle: paragraphs_ief_carrier
@@ -32,16 +30,7 @@ content:
         collapse_edit_all: collapse_edit_all
         convert: '0'
         duplicate: duplicate
-    third_party_settings:
-      entity_form_field_label:
-        new_label: ''
-        rewrite_label: 0
-      paragraphs_features:
-        add_in_between: false
-        add_in_between_link_count: 3
-        delete_confirmation: false
-        show_drag_and_drop: true
-        show_collapse_all: true
+    third_party_settings: {  }
 hidden:
   created: true
   status: true

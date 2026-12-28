@@ -1,6 +1,13 @@
 {
   "name": "slattery/paragraphs_inline_entity_form_extras",
-  "description": "Finds embedded paragraphs on a node and populates parent information",
+  "description": "Finds paragraphs embedded in text fields, stores them on the node, and shows paragraph behaviors in the embed forms.",
   "type": "drupal-custom-module",
-  "license": "GPL-2.0-or-later"
+  "license": "GPL-2.0-or-later",
+  "require": {
+    "php": ">=8.3",
+    "drupal/core": "^11.5",
+    "drupal/entity_embed": "^1.9",
+    "drupal/paragraphs": "^1.23",
+    "drupal/paragraphs_inline_entity_form": "^2.0"
+  }
 }
