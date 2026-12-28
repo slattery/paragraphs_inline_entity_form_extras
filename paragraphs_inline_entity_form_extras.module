@@ -46,7 +46,7 @@ function paragraphs_inline_entity_form_extras_help($route_name, RouteMatchInterf
  *  Array of uuids affected. Will return an empty array if orphan count is 0.
  */
 function paragraphs_inline_entity_form_extras_node_presave(EntityInterface $node) {
-  \Drupal::service('paragraphs_inline_entity_form_extras.collector')->adopt_paragraphs_from_node($node);
+  \Drupal::service('paragraphs_inline_entity_form_extras.collector')->adoptParagraphsFromNode($node);
 }
 
 
