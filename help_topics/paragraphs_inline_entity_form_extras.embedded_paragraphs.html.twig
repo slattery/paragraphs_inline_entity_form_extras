@@ -1,0 +1,25 @@
+---
+label: 'Embedding paragraphs in text'
+top_level: true
+---
+<h2>{% trans %}Goal{% endtrans %}</h2>
+<p>{% trans %}Let editors embed paragraphs in text fields, and keep those paragraphs together with the content.{% endtrans %}</p>
+<h2>{% trans %}Setting up a content type{% endtrans %}</h2>
+<ol>
+  <li>{% trans %}Go to <em>Structure</em> &gt; <em>Content types</em> and edit the type.{% endtrans %}</li>
+  <li>{% trans %}In <em>Embedded Paragraphs</em>, select <em>Adopt embedded paragraphs</em> and save. This adds the field <em>Embedded Paragraphs</em>, which is not shown in the form.{% endtrans %}</li>
+  <li>{% trans %}Check that the text format of the content has the <em>Paragraphs</em> button in its toolbar, and that its filter <em>Display embedded entities</em> is enabled.{% endtrans %}</li>
+</ol>
+<p>{% trans %}The button is hidden in the forms of content types without this setting.{% endtrans %}</p>
+<h2>{% trans %}Embedding a paragraph{% endtrans %}</h2>
+<ol>
+  <li>{% trans %}Click the <em>Paragraphs</em> button in the text editor and choose a type.{% endtrans %}</li>
+  <li>{% trans %}Fill in the form. If the type has behaviors, and you may edit them, they are in the <em>Behavior</em> tab.{% endtrans %}</li>
+  <li>{% trans %}Save the content. The paragraph now belongs to it.{% endtrans %}</li>
+</ol>
+<h2>{% trans %}Good to know{% endtrans %}</h2>
+<ul>
+  <li>{% trans %}Changes to an embedded paragraph are saved right away, not when the content is saved.{% endtrans %}</li>
+  <li>{% trans %}A paragraph belongs to the first content that was saved with it. If you copy the text to other content and delete the first, the paragraph is orphaned, and cleaning up orphans deletes it.{% endtrans %}</li>
+  <li>{% trans %}Users with the <em>Administer content</em> permission see a list of the adopted paragraphs in the form.{% endtrans %}</li>
+</ul>

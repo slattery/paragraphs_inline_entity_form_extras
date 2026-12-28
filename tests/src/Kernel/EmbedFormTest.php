@@ -99,10 +99,10 @@ class EmbedFormTest extends EmbedTestBase {
    */
   public function testEdit(): void {
     $carrier = $this->createCarrier();
-    $response = $this->request("/entity_browser/paragraph/{$carrier->id()}/edit?details_id=test");
-    // The commands are in a textarea, because this is not an Ajax request.
+    $response = $this->request("/entity_browser/paragraph/{$carrier->id()}/edit?_wrapper_format=drupal_ajax");
+    // The commands are in a textarea if this is not an XMLHttpRequest.
     $xpath = new \DOMXPath(Html::load($response->getContent()));
-    $commands = json_decode($xpath->evaluate('string(//textarea)'), TRUE);
+    $commands = json_decode($xpath->evaluate('string(//textarea)') ?: $response->getContent(), TRUE);
     $dialog = array_values(array_filter($commands, static fn(array $command) => $command['command'] === 'openDialog'));
     $this->assertTabs($dialog[0]['data'], 'paragraph-paragraphs-ief-carrier-edit-form');
   }

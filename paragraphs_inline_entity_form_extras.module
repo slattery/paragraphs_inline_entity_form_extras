@@ -11,7 +11,6 @@ use Drupal\Core\Entity\Entity\EntityFormDisplay;
 use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Form\FormStateInterface;
-use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\node\Entity\NodeType;
@@ -20,27 +19,6 @@ use Drupal\node\NodeTypeInterface;
 use Drupal\paragraphs\Entity\Paragraph;
 use Drupal\paragraphs\ParagraphInterface;
 use Drupal\paragraphs\Plugin\Field\FieldWidget\ParagraphsWidget;
-
-/**
- * Implements hook_help().
- */
-function paragraphs_inline_entity_form_extras_help($route_name, RouteMatchInterface $route_match) {
-  switch ($route_name) {
-    // Main module help for the paragraphs module.
-    case 'help.page.paragraphs_inline_entity_form_extras':
-      $output = '';
-      $output .= '<h3>' . t('About') . '</h3>';
-      $output .= '<p>' . t('This module works on top of <a href=":pief">Paragraphs Inline Entity Form</a> to prevent embedded paragraphs from being orphaned when they are embedded in a WYSYWYG field, and helps the UI give access to paragraph behaviors.', [':pief' => 'https://www.drupal.org/project/paragraphs_inline_entity_form']) . '</p>';
-      $output .= '<h3>' . t('Uses') . '</h3>';
-      $output .= '<dt>' . t('Adopting Embedded Paragraphs') . '</dt>';
-      $output .= '<dd>' . t('Embedded paragraphs by default are saved without populating the parent metadata, and as such they are considered "orphaned." This module adds a configurable field to the nodes that use embeds, and the paragraph parent metadata is populated during the node save process to associate them with the node field.') . '</dd>';
-      $output .= '<dt>' . t('Accessing Paragraph Behaviors') . '</dt>';
-      $output .= '<dd>' . t('The forms that handle adding and editing embedded paragraphs get altered by this module to accommodate the Paragraphs field behavior UI.') . '</dd>';
-      $output .= '<p>' . t('For more information please refer to the README file.');
-      return $output;
-      break;
-  }
-}
 
 /**
  * Implements hook_ENTITY_TYPE_presave() for node entities.
