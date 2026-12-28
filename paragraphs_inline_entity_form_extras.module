@@ -1,18 +1,23 @@
 <?php
 
-use Drupal\Core\Config\StorageException;
+/**
+ * @file
+ * Adopts embedded paragraphs, and shows paragraph behaviors in embed forms.
+ */
+
+declare(strict_types=1);
+
 use Drupal\Core\Entity\Entity\EntityFormDisplay;
+use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\Core\Url;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\node\Entity\NodeType;
+use Drupal\node\NodeInterface;
 use Drupal\node\NodeTypeInterface;
 use Drupal\paragraphs\Entity\Paragraph;
-
-
 
 /**
  * Implements hook_help().
@@ -36,31 +41,30 @@ function paragraphs_inline_entity_form_extras_help($route_name, RouteMatchInterf
 }
 
 /**
- * Calls service that sweeps wysiwyg content for embedded paragraph uuids
- * Each one is checked for empty parent fields, and populated with node info.
- *
- * @param $node
- *  The node that holds the wysiwyg fields.
- *
- * @return array
- *  Array of uuids affected. Will return an empty array if orphan count is 0.
+ * Implements hook_ENTITY_TYPE_presave() for node entities.
  */
-function paragraphs_inline_entity_form_extras_node_presave(EntityInterface $node) {
+function paragraphs_inline_entity_form_extras_node_presave(NodeInterface $node): void {
   \Drupal::service('paragraphs_inline_entity_form_extras.collector')->adoptParagraphsFromNode($node);
 }
 
-
+/**
+ * Checks whether a content type has opted in to adopting paragraphs.
+ */
+function _paragraphs_inline_entity_form_extras_adopts(?NodeTypeInterface $node_type): bool {
+  return (bool) $node_type?->getThirdPartySetting('paragraphs_inline_entity_form_extras', 'adopt_embedded_paragraphs', FALSE);
+}
 
 /**
- * Implements hook_form_BASE_FORM_ID_alter().
+ * Implements hook_form_BASE_FORM_ID_alter() for node_type_form.
  *
- * Add third party opt-in setting to node type form.  If there are node types
- * that will not use the paragraphs_inline_entity_form button we can avoid the
- * processing of the wysiwyg fields.
+ * Adds the opt-in setting. Content types that do not use embedded paragraphs
+ * do not need the field, and their text does not have to be searched.
  */
-function paragraphs_inline_entity_form_extras_form_node_type_form_alter(&$form, FormStateInterface $form_state): void {
-  /** @var Drupal\node\NodeTypeInterface $node_type */
-  $node_type = $form_state->getFormObject()->getEntity();
+function paragraphs_inline_entity_form_extras_form_node_type_form_alter(array &$form, FormStateInterface $form_state): void {
+  $form_object = $form_state->getFormObject();
+  assert($form_object instanceof EntityFormInterface);
+  /** @var \Drupal\node\NodeTypeInterface $node_type */
+  $node_type = $form_object->getEntity();
   $form['adopt'] = [
     '#type' => 'details',
     '#title' => t('Embedded Paragraphs'),
@@ -68,9 +72,9 @@ function paragraphs_inline_entity_form_extras_form_node_type_form_alter(&$form, 
   ];
   $form['adopt']['adopt_embedded_paragraphs'] = [
     '#type' => 'checkbox',
-    '#title' => t('Adopt Embedded Parapraphs from WYSIWYG'),
-    '#default_value' => $node_type->getThirdPartySetting('paragraphs_inline_entity_form_extras', 'adopt_embedded_paragraphs', FALSE),
-    '#description' => t('Embedded paragraphs are collected on presave and stored in a hidden field.'),
+    '#title' => t('Adopt embedded paragraphs'),
+    '#default_value' => _paragraphs_inline_entity_form_extras_adopts($node_type),
+    '#description' => t('When content is saved, the paragraphs embedded in its text are stored in a field, so that they are not orphaned.'),
   ];
   $form['#entity_builders'][] = 'paragraphs_inline_entity_form_extras_form_node_type_form_builder';
 }
@@ -80,129 +84,80 @@ function paragraphs_inline_entity_form_extras_form_node_type_form_alter(&$form, 
  *
  * @see paragraphs_inline_entity_form_extras_form_node_type_form_alter()
  */
-function paragraphs_inline_entity_form_extras_form_node_type_form_builder($entity_type, NodeTypeInterface $type, &$form, FormStateInterface $form_state) {
+function paragraphs_inline_entity_form_extras_form_node_type_form_builder(string $entity_type, NodeTypeInterface $type, array &$form, FormStateInterface $form_state): void {
   if ($form_state->isValueEmpty('adopt_embedded_paragraphs')) {
     $type->unsetThirdPartySetting('paragraphs_inline_entity_form_extras', 'adopt_embedded_paragraphs');
   }
   else {
-    $type->setThirdPartySetting('paragraphs_inline_entity_form_extras', 'adopt_embedded_paragraphs', $form_state->getValue('adopt_embedded_paragraphs'));
+    $type->setThirdPartySetting('paragraphs_inline_entity_form_extras', 'adopt_embedded_paragraphs', TRUE);
   }
 }
 
 /**
- * Adds a paragraphs field to the node type if the node type has opted in.
- *
- * Implements hook_ENTITY_TYPE_presave().
- *
- * @see field.storage.node.field_embedded_paragraphs
+ * Implements hook_ENTITY_TYPE_insert() for node_type entities.
  */
-function paragraphs_inline_entity_form_extras_node_type_presave(NodeTypeInterface $node_type) {
+function paragraphs_inline_entity_form_extras_node_type_insert(NodeTypeInterface $node_type): void {
+  _paragraphs_inline_entity_form_extras_add_field($node_type);
+}
 
-  /**
-   * if this node type has not opted-in, we can not proceed.*/
-  if (!array_key_exists('adopt_embedded_paragraphs', $node_type->getThirdPartySettings('paragraphs_inline_entity_form_extras'))) {
+/**
+ * Implements hook_ENTITY_TYPE_update() for node_type entities.
+ */
+function paragraphs_inline_entity_form_extras_node_type_update(NodeTypeInterface $node_type): void {
+  _paragraphs_inline_entity_form_extras_add_field($node_type);
+}
+
+/**
+ * Adds the field for adopted paragraphs to a content type that has opted in.
+ *
+ * The form shows a list of the paragraphs instead of the field.
+ *
+ * @see paragraphs_inline_entity_form_extras_entity_extra_field_info()
+ */
+function _paragraphs_inline_entity_form_extras_add_field(NodeTypeInterface $node_type): void {
+  // When configuration is imported, the field is part of it.
+  if ($node_type->isSyncing() || !_paragraphs_inline_entity_form_extras_adopts($node_type)) {
     return;
   }
-
-  /**
-   * if we do not have storage for the field, we can not proceed.
-   *
-   * @throws StorageException is field storage is not there because we tested
-   *  for the opt-in above, and we need this to add the field config to the type.
-   */
-
-  /** @var Drupal\field\Entity\FieldStorageConfig $field_storage */
-  if (!$field_storage = FieldStorageConfig::loadByName('node', 'field_embedded_paragraphs')) {
-    throw new StorageException("field_embedded_paragraphs was not found.");
-  }
-
-  /**
-   * if the field_embedded_paragraphs field exists for this bundle, no
-   * action is needed.  If not, attempt to add the field to the type.
-   */
-
-  /** @var Drupal\field\Entity\FieldConfig $field */
-  if ($field = FieldConfig::loadByName('node', $node_type->id(), 'field_embedded_paragraphs')) {
+  if (FieldConfig::loadByName('node', $node_type->id(), 'field_embedded_paragraphs')) {
+    // The list of adopted paragraphs is available again.
+    \Drupal::service('entity_field.manager')->clearCachedFieldDefinitions();
     return;
   }
-
-  //create the field from field storage and save it.
-  $field = FieldConfig::create([
-    'field_name' => 'field_embedded_paragraphs',
-    'entity_type' => 'node',
-    'field_storage' => $field_storage,
+  FieldConfig::create([
+    'field_storage' => FieldStorageConfig::loadByName('node', 'field_embedded_paragraphs'),
     'bundle' => $node_type->id(),
     'label' => 'Embedded Paragraphs',
-    'description' => 'Paragraphs found here were created within WYSIWYG fields on the node or nested in paragraphs!   You should not remove them from here, delete them from the WYSIWYG that houses them.   You may edit them but be careful, layout may be impacted as a side-effect.',
+    'description' => 'Paragraphs found here were created in text fields. To remove one, delete it from the text.',
     'settings' => [
       'handler' => 'default:paragraph',
       'handler_settings' => ['target_bundles' => NULL],
     ],
-  ]);
-  $field->save();
+  ])->save();
 
-  /**
-   * NOTE: when this field is added, the view display defaults to hidden
-   * which is good, so no editing is done on EntityViewDisplay
-   *
-   * Prepare to edit the form display
-   * TODO: find out if this exists when isNew prior to presave.
-   */
-
-  /** @var Drupal\Core\Entity\Entity\EntityFormDisplay $formview */
-  $formview = EntityFormDisplay::load('node' . '.' . $node_type->id() . '.' . 'default');
-  if ($formview) {
-    $component = $formview->getComponent('field_embedded_paragraphs');
-    if (!$component) {
-      $formview->setComponent('field_embedded_paragraphs', [
-        'type' => 'paragraphs',
-        'weight' => '100',
-        'region' => 'content',
-        'settings' => [
-          'display_label' => TRUE,
-          'title' => 'Embedded Paragraph',
-          'title_plural' => 'Embedded Paragraphs',
-          'edit_mode' => 'closed',
-          'closed_mode' => 'summary',
-          'autocollapse' => 'none',
-          'closed_mode_threshold' => '0',
-          'add_mode' => 'dropdown',
-          'form_display_mode' => 'default',
-          'default_paragraph_type' => '',
-          'target_bundles' => [],
-          'features' => [
-            'add_above' => '0',
-            'collapse_edit_all' => 'collapse_edit_all',
-            'convert' => '0',
-            'duplicate' => '0',
-          ],
-        ]
-      ]);
-      $formview->save();
-    }
-  }
+  \Drupal::service('entity_display.repository')->getFormDisplay('node', $node_type->id())
+    ->removeComponent('field_embedded_paragraphs')
+    ->setComponent('adopted_paragraphs_for_node', ['weight' => 100])
+    ->save();
 }
-
 
 /**
  * Implements hook_entity_extra_field_info().
  *
- * Holds a list of embedded paragraphs on the node edit page. Updates made
- * to the WYSIWYG fields save changes to the paragraphs independently by
- * design.  We hide the field_embedded_paragraphs field to avoid conflicts
- * when saving the node.  If we do not update that field via AjaxCommands
- * upon every embed edit, the node will save the version of the paragraphs
- * it finds when the form is loaded.
+ * Holds a list of embedded paragraphs on the node edit page. Changes made in
+ * the embed dialog are saved right away. If the real field was in the form, it
+ * could save the paragraphs as they were when the form was loaded.
  *
  * @see paragraphs_inline_entity_form_extras_form_node_form_alter()
  */
-function paragraphs_inline_entity_form_extras_entity_extra_field_info() {
+function paragraphs_inline_entity_form_extras_entity_extra_field_info(): array {
   $extra = [];
   foreach (NodeType::loadMultiple() as $node_type) {
-    if (array_key_exists('adopt_embedded_paragraphs', $node_type->getThirdPartySettings('paragraphs_inline_entity_form_extras'))) {
+    if (_paragraphs_inline_entity_form_extras_adopts($node_type)) {
       $extra['node'][$node_type->id()]['form']['adopted_paragraphs_for_node'] = [
         'label' => t('Adopted Paragraphs List'),
-        'description' => t('Lists paragraphs embedded in WYSIWYGS.'),
+        'description' => t('Lists the paragraphs embedded in text fields.'),
+        'weight' => 100,
         'visible' => FALSE,
       ];
     }
@@ -211,92 +166,60 @@ function paragraphs_inline_entity_form_extras_entity_extra_field_info() {
 }
 
 /**
- * Implements Implements hook_form_node_form_alter()
+ * Implements hook_form_BASE_FORM_ID_alter() for node_form.
  *
- * Puts the list of adopted paragraphs on the edit form
+ * Shows the list of adopted paragraphs when content is edited. Hides the embed
+ * button if the content type has not opted in.
  *
  * @see paragraphs_inline_entity_form_extras_entity_extra_field_info()
  */
-
-function paragraphs_inline_entity_form_extras_form_node_form_alter(&$form, FormStateInterface $form_state, $form_id) {
-
-  /** @var \Drupal\node\NodeForm $form_object */
+function paragraphs_inline_entity_form_extras_form_node_form_alter(array &$form, FormStateInterface $form_state): void {
   $form_object = $form_state->getFormObject();
-  if ($form_object->getOperation() != 'edit') {
-    // New entities won't have saved adoptions.
-    return;
-  }
+  assert($form_object instanceof EntityFormInterface);
+  /** @var \Drupal\node\NodeInterface $node */
+  $node = $form_object->getEntity();
 
-  /** @var \Drupal\node\Node $node */
-  $node = $form_state->getFormObject()->getEntity();
-  /** @var \Drupal\node\NodeType $type */
-  $type = $node->type->entity;
-
-  if (!$node->hasField('field_embedded_paragraphs')) {
+  $adopts = $node->hasField('field_embedded_paragraphs')
+    && _paragraphs_inline_entity_form_extras_adopts(NodeType::load($node->bundle()));
+  if (!$adopts) {
     $form['#attached']['library'][] = 'paragraphs_inline_entity_form_extras/button-bgone';
     return;
   }
-
-  if (!array_key_exists('adopt_embedded_paragraphs', $type->getThirdPartySettings('paragraphs_inline_entity_form_extras'))) {
-    $form['#attached']['library'][] = 'paragraphs_inline_entity_form_extras/button-bgone';
+  if ($node->isNew()) {
+    // There are no adopted paragraphs yet.
     return;
   }
 
-  $adopted_paragraph_rows = [];
-
-  /** @var \Drupal\entity_reference_revisions\EntityReferenceRevisionsFieldItemList $votes */
-  $refs = $node->get('field_embedded_paragraphs');
-  /** @var \Drupal\paragraphs\Entity\Paragraph $adopted */
-  foreach ($refs->referencedEntities() as $adopted) {
-    if ($adopted->hasField('field_ief_workpiece')) {
-      $workpiecerefs = $adopted->get('field_ief_workpiece');
-      //There should only be one ref in here!
-      if (!empty($workpiecerefs->referencedEntities())) {
-        /** @var \Drupal\paragraphs\Entity\Paragraph $adopted */
-        $workpiece = $workpiecerefs->referencedEntities()[0];
-        $adopted_paragraph_rows[] = ['type' => $workpiece->getType(), 'summary' => $workpiece->getSummary()];
+  $rows = [];
+  /** @var \Drupal\Core\Field\EntityReferenceFieldItemListInterface $adopted */
+  $adopted = $node->get('field_embedded_paragraphs');
+  /** @var \Drupal\paragraphs\ParagraphInterface $paragraph */
+  foreach ($adopted->referencedEntities() as $paragraph) {
+    if ($paragraph->hasField('field_ief_workpiece')) {
+      // Show the paragraph in the carrier. There is at most one.
+      /** @var \Drupal\paragraphs\ParagraphInterface|null $paragraph */
+      $paragraph = $paragraph->get('field_ief_workpiece')->entity;
+      if (!$paragraph) {
+        continue;
       }
     }
-    else {
-      $adopted_paragraph_rows[] = ['type' => $adopted->getType(), 'summary' => $adopted->getSummary()];
-    }
+    $rows[] = [
+      'type' => ['#markup' => $paragraph->getType()],
+      'summary' => ['#markup' => $paragraph->getSummary()],
+    ];
   }
-
 
   $form['adopted_paragraphs_for_node'] = [
     '#type' => 'details',
-    '#title' => \Drupal::translation()->formatPlural(
-      count($adopted_paragraph_rows),
-      'Adopted Paragraph',
-      'Adopted Paragraphs'
-    ),
+    '#title' => \Drupal::translation()->formatPlural(count($rows), 'Adopted Paragraph', 'Adopted Paragraphs'),
     '#open' => FALSE,
     '#access' => \Drupal::currentUser()->hasPermission('administer nodes'),
+    'table' => [
+      '#type' => 'table',
+      '#header' => [t('Type'), t('Summary')],
+      '#empty' => t('- None -'),
+    ] + $rows,
   ];
-
-  //Not putting parent_field in here until it matters.
-
-  $form['adopted_paragraphs_for_node']['table'] = [
-    '#type' => 'table',
-    '#header' => [
-      t('Type'),
-      t('Summary'),
-    ],
-    '#empty' => t('- None -'),
-  ];
-
-  foreach ($adopted_paragraph_rows as $row) {
-    $assoc = [
-      'type' => [
-        '#markup' => $row['type'],
-      ],
-      'summary' => [
-        '#markup' => $row['summary'],
-      ],
-    ];
-
-    $form['adopted_paragraphs_for_node']['table'][] = $assoc;
-  }
 }
 
 /**
