@@ -1,40 +1,107 @@
 # Paragraphs Inline Entity Form Extras
 
-## Adopting embedded paragraphs with two generations
+## Introduction
 
-This module prevents embedded paragraphs from being orphaned when they are embedded in a WYSYWYG field, and helps the UI to allow for paragraph behaviors.   The drawbacks for some will be: we add a dedicated and an "extra" edit form field to node types to hold them, and to help with behaviors we wrap each embedded paragraph with a no-op paragraph.
+[Paragraphs Inline Entity Form](https://www.drupal.org/project/paragraphs_inline_entity_form)
+lets editors embed paragraphs in text fields. This module adds two things:
 
-## Managing embedded paragraphs
+- **Adoption.** Embedded paragraphs are saved without a parent, so other
+  processes can see them as orphans and delete them. When content is saved, this
+  module finds the paragraphs in its text and stores them in a field, which
+  makes the content their parent.
+- **Behaviors.** The forms that add and edit embedded paragraphs get the
+  *Content* and *Behavior* tabs of Paragraphs.
 
-This module reclaims embedded paragraphs in text_long and text_w_summary fields in node fields and entity reference revisions fields for a node. This prevents embedded paragraphs from being 'orphaned' and exposed to deletion from other processes.
+## Requirements
 
-The fields are filtered using entity_embed logic, grabs paragraphs and appends additions to a hidden field on the node. The filtering for this process happens on node-save, if the filter is activated in the ckeditor5 text format config, it will have no impact on the WYSIWYG.  It is possible for a person to instantiate a paragraph and then delete it before saving, and so the filter itself does not alter the node. On node save, the filter is run by a Collector service and any paragraphs not claimed will be adopted.
+- Drupal 11.5 or later, with its Filter and Node modules
+- PHP 8.3 or later
+- [Paragraphs](https://www.drupal.org/project/paragraphs) 1.23 or later
+- [Paragraphs Inline Entity Form](https://www.drupal.org/project/paragraphs_inline_entity_form)
+  2.0 or later
+- [Entity Embed](https://www.drupal.org/project/entity_embed) 1.9 or later
 
-This depends on a configurable (not base) field being added to each node type that opts-in through a third-party setting, as well as a text profile that includes the button from paragraphs_inline_entity_form.
+Sites on Drupal 10 should stay on version 1.
 
-We also add a extra info field to the node edit form and hide the paragraph field that we assign to the parent properties of the paragraphs.  We present a simple list instead of the paragraph field to prevent the main form state from clobbering edits make to the embedded paragraphs after their initial save.  As it works now, the embeds are saved as they are added or edited, and if a paragraph is edited that was previously saved, that former state would be sitting in the field, and saved over the revisions made while editing in the WYSIWYG.  Without major AJAX wizardry, the real paragraphs field and the WYSIWYG fields won't be in sync and can't coexist in the same form.   The field is configurable, so if admins need to reach the field they via the form managament UI.
+## Installation
 
-There are manual configuration efforts!
+Install as you would any custom Drupal module. If this repository is listed in
+your project's `composer.json`:
 
-- Limit the paragraphs available to the embed in the paragraphs_inline_entity_form admin
-- Activate a third party setting in the tabs on the node type form for each node type that should support embeds.
+```bash
+composer require slattery/paragraphs_inline_entity_form_extras:^3.0
+drush pm:install paragraphs_inline_entity_form_extras
+```
 
-## Paragraphs Behaviors Tabs
+Uninstalling keeps the *Embedded Carrier Paragraph* type and the fields, because
+content uses them. To install the module again, delete them first.
 
-The js that looks for the 'Content' and 'Behavior' tabs depends on having the tabs rendered in the right part of the DOM relative to the paragraph form.  The javascript that governs those tabs looks for the top-most set of tabs in the field widget that is presenting the paragraph for editing, accounting for nesting etc.  This presents a challenge because the add and edit actions do not use a field to present the paragraph but rather the paragraph entity is the main element.
+## Updating from version 1
 
-To account for the desired field widget structure, this module creates a container with a paragraphs field that holds the target paragraph. We use hook_theme and twig templates to add markup and attributes in order to be a match for the paragraphs.admin.js tab logic.
+Run the database updates (`drush updatedb`), then export configuration.
 
-The carrier paragraph comes with twig that acts as a passthrough. it will only render the target paragraph content with no outer elements.
+- In the default form of content types that adopt paragraphs, the update
+  replaces the *Embedded Paragraphs* field with the *Adopted Paragraphs List*.
+  With the field in the form, saving content could undo changes made to an
+  embedded paragraph while the form was open.
+- The embed button is now also hidden in the form for new content if the content
+  type does not adopt paragraphs.
+- This module no longer needs Entity Form Field Label and Paragraphs Features.
+- Code that uses the `paragraphs_inline_entity_form_extras.collector` service
+  has to call `adoptParagraphsFromNode()`. Its other methods are protected.
 
-## Reflecting Node-type Optin in the CKeditor[5] Toolbar
+## Configuration
 
-We have an issue when the module is enabled, and the embed button is configured to a text editor profile, but that text editor profile is used on node types that have not opted in to the embedding feature.  The best we can do right now is to attach css to the form that removes the embed button from the toolbar for that form load, on ckeditor and ckeditor5.
+1. Edit a content type at *Structure > Content types*
+   (`/admin/structure/types`).
+2. In *Embedded Paragraphs*, select *Adopt embedded paragraphs* and save. This
+   adds the *Embedded Paragraphs* field.
+3. Check that the text format has the *Paragraphs* button, and that its *Display
+   embedded entities* filter is enabled. Text in other formats is not searched.
+4. Limit the paragraph types that can be embedded in the settings of the embed
+   button (`/admin/config/content/embed`). Leave out *Embedded Carrier
+   Paragraph*, which is only for internal use.
 
-## Dependency
+The *Behavior* tab shows if the paragraph type has behaviors and the user has
+the *Edit behavior plugin settings* permission.
 
-drupal/paragraphs_inline_entity_form
+Good to know:
 
-## TODO
+- All long text fields of the content are searched, and those of the paragraphs
+  and library items in its fields. Paragraphs embedded in the text of an
+  embedded paragraph are not found.
+- A paragraph stays with the content that adopted it first. If the text is
+  copied and the first content is deleted, the paragraph is orphaned.
+- A paragraph that is removed from the text stays in the field.
+- After clearing *Adopt embedded paragraphs*, the field stays and still adopts
+  paragraphs. Delete the field to stop that.
+- Only users with the *Administer content* permission see the list of adopted
+  paragraphs, when editing content.
+- You can show the *Embedded Paragraphs* field in *Manage form display*, but
+  saving can then undo changes made in the embed dialog.
+- The *Embedded Paragraphs Collector* filter is used by the module itself. There
+  is no need to enable it in a text format.
 
-- A better solution to the situation where the embed button is enabled for a field but the node type has not opted in.
+### The carrier paragraph
+
+Paragraphs only shows behaviors for a paragraph in a field. A new embedded
+paragraph is therefore put in the field of a second one, the *carrier*
+(`paragraphs_ief_carrier`), and the text refers to the carrier. Its template
+prints only the paragraph in it. Paragraphs that were embedded before this
+module was installed have no carrier: they are adopted, but their form has no
+*Behavior* tab.
+
+### Templates
+
+`paragraphs.admin.js` finds the tabs by their markup, so theme overrides of the
+two `container--*.html.twig` templates should keep it.
+
+The module does not use the `html--` and `page--` templates by itself. They are
+for pages without toolbars, and a theme or module has to suggest them.
+
+With the core Help module installed, see also
+`/admin/help/topic/paragraphs_inline_entity_form_extras.embedded_paragraphs`.
+
+## Maintainers
+
+- [slattery](https://github.com/slattery)
