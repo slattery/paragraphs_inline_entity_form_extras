@@ -1,6 +1,5 @@
 button-bgone:
-  version: 1.0
+  version: VERSION
   css:
     state:
       css/cke-button-paragraphs-disable.css: {}
-

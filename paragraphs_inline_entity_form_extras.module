@@ -18,6 +18,8 @@ use Drupal\node\Entity\NodeType;
 use Drupal\node\NodeInterface;
 use Drupal\node\NodeTypeInterface;
 use Drupal\paragraphs\Entity\Paragraph;
+use Drupal\paragraphs\ParagraphInterface;
+use Drupal\paragraphs\Plugin\Field\FieldWidget\ParagraphsWidget;
 
 /**
  * Implements hook_help().
@@ -223,57 +225,49 @@ function paragraphs_inline_entity_form_extras_form_node_form_alter(array &$form,
 }
 
 /**
- * Implements hook_theme_suggestions_HOOK_alter()
+ * Implements hook_theme_suggestions_HOOK_alter() for field_multiple_value_form.
  *
- * Affects the paragraphs field widget
+ * Paragraphs should not be added in the field for adopted paragraphs, so its
+ * template leaves out the add button.
  *
- * We no not want paragraphs to be added via the field, so we attempt
- * a low-impact solution by offering an alternate twig template for the
- * multiple value form widget that does not render the add button.
- * The template is found in a templates directory for this module.
- *
- *
- * @see paragraphs_inline_entity_form_extras_theme()
  * @see field-multiple-value-form--field-embedded-paragraphs.html.twig
- *
- *
  */
+function paragraphs_inline_entity_form_extras_theme_suggestions_field_multiple_value_form_alter(array &$suggestions, array $variables): void {
+  if (($variables['element']['#attributes']['data-drupal-selector'] ?? '') === 'edit-field-embedded-paragraphs') {
+    $suggestions[] = 'field_multiple_value_form__field_embedded_paragraphs';
+  }
+}
 
-function paragraphs_inline_entity_form_extras_theme_suggestions_field_multiple_value_form_alter(&$suggestions, array $variables) {
-  if (isset($variables['element']['#attributes']['data-drupal-selector'])) {
-    if ($variables['element']['#attributes']['data-drupal-selector'] == 'edit-field-embedded-paragraphs') {
-      $suggestions[] = 'field_multiple_value_form__field_embedded_paragraphs';
-    }
+/**
+ * Implements hook_theme_suggestions_HOOK_alter() for paragraphs_summary.
+ *
+ * @see paragraphs-summary--workpiece.html.twig
+ */
+function paragraphs_inline_entity_form_extras_theme_suggestions_paragraphs_summary_alter(array &$suggestions, array $variables): void {
+  if (($variables['element']['#array_parents'][0] ?? '') === 'field_embedded_paragraphs') {
+    $suggestions[] = 'paragraphs_summary__workpiece';
   }
 }
 
 /**
  * Implements hook_theme().
  */
-function paragraphs_inline_entity_form_extras_theme() {
+function paragraphs_inline_entity_form_extras_theme(): array {
   return [
     'field_multiple_value_form__field_embedded_paragraphs' => [
-      'template' => 'field-multiple-value-form--field-embedded-paragraphs',
       'base hook' => 'field_multiple_value_form',
     ],
     'paragraphs_summary__workpiece' => [
-      'template' => 'paragraphs-summary--workpiece',
       'base hook' => 'paragraphs_summary',
     ],
+    // The module does not use the templates for html and page by itself.
     'html__paragraphs_inline_entity_form_extras__paragraph' => [
-      'template' => 'html--paragraphs-inline-entity-form-extras--paragraph',
       'base hook' => 'html',
     ],
     'page__paragraphs_inline_entity_form_extras__paragraph' => [
-      'template' => 'page--paragraphs-inline-entity-form-extras--paragraph',
       'base hook' => 'page',
     ],
-    'container__paragraph_paragraphs_ief_carrier_form__field_ief_workpiece_wrapper' => [
-      'template' => 'container--paragraph-paragraphs-ief-carrier-form--field-ief-workpiece-wrapper',
-      'base hook' => 'container',
-    ],
     'container__paragraph_paragraphs_ief_carrier_edit_form__field_ief_workpiece_wrapper' => [
-      'template' => 'container--paragraph-paragraphs-ief-carrier-edit-form--field-ief-workpiece-wrapper',
       'base hook' => 'container',
     ],
     'container__entity_browser_paragraph_items_form__inline_entity_form' => [
@@ -281,125 +275,85 @@ function paragraphs_inline_entity_form_extras_theme() {
       'base hook' => 'container',
     ],
     'paragraph__paragraphs_ief_carrier' => [
-      'template' => 'paragraph--paragraphs-ief-carrier',
       'base hook' => 'paragraph',
-    ]
+    ],
   ];
 }
 
-
 /**
- * Implements hook_entity_form_mode_alter().
+ * Implements hook_ENTITY_TYPE_form_mode_alter() for node entities.
  */
-function paragraphs_inline_entity_form_extras_node_form_mode_alter(&$form_mode, \Drupal\Core\Entity\EntityInterface $entity) {
-  if ($entity->bundle() == 'yse_reusable_item' && $entity->label() == 'Embedded Paragraph') {
+function paragraphs_inline_entity_form_extras_node_form_mode_alter(string &$form_mode, EntityInterface $entity): void {
+  if ($entity->bundle() === 'yse_reusable_item' && $entity->label() === 'Embedded Paragraph') {
     $form_mode = 'embedded_paragraphs';
   }
 }
 
 /**
- * Implements hook_form_entity_browser_ENTITY_BROWSER_ID_form_alter
+ * Implements hook_form_FORM_ID_alter() for entity_browser_paragraph_items_form.
  *
- * We need to pass two bundles to the entity inline form in order to build the
- * carrier-workpiece paragraph pair.  This function keeps the selected_bundle
- * value in the form state to pass to the inline entity form as the workpiece
- * paragraph, and swaps the '#bundle' value to allow the inline entity form to
- * load carrier paragraph which will hold the workpiece paragraph of the
- * selected type.
+ * Embeds a carrier paragraph that holds a paragraph of the selected type. The
+ * form gets the carrier here, and the paragraph in it from the next function.
  *
  * @see paragraphs_inline_entity_form_extras_inline_entity_form_entity_form_alter()
  */
-
-function paragraphs_inline_entity_form_extras_form_entity_browser_paragraph_items_form_alter(&$form, \Drupal\Core\Form\FormStateInterface $form_state) {
-  if (isset($form_state->getUserInput()['selected_bundle']) && !empty($form_state->getUserInput()['selected_bundle'])) {
-    if (isset($form['widget']) && isset($form['widget']['inline_entity_form'])) {
-      $form['widget']['inline_entity_form']['#bundle'] = 'paragraphs_ief_carrier';
-    }
+function paragraphs_inline_entity_form_extras_form_entity_browser_paragraph_items_form_alter(array &$form, FormStateInterface $form_state): void {
+  if (!empty($form_state->getUserInput()['selected_bundle']) && isset($form['widget']['inline_entity_form'])) {
+    $form['widget']['inline_entity_form']['#bundle'] = 'paragraphs_ief_carrier';
+    // This template has the tabs for content and behavior.
+    $form['widget']['inline_entity_form']['#theme_wrappers'] = ['container__entity_browser_paragraph_items_form__inline_entity_form'];
   }
 }
 
-
+/**
+ * Implements hook_form_FORM_ID_alter() for the edit form of carriers.
+ *
+ * Paragraphs only adds its tabs for content and behavior to fields of other
+ * entities, not to fields of a paragraph, so a template has to add them.
+ */
+function paragraphs_inline_entity_form_extras_form_paragraph_paragraphs_ief_carrier_edit_form_alter(array &$form, FormStateInterface $form_state): void {
+  if (isset($form['field_ief_workpiece'])) {
+    $form['field_ief_workpiece']['#attributes']['data-form-id'] = 'paragraph-paragraphs-ief-carrier-edit-form';
+    $form['field_ief_workpiece']['#theme_wrappers'] = ['container__paragraph_paragraphs_ief_carrier_edit_form__field_ief_workpiece_wrapper'];
+  }
+}
 
 /**
- * Implements hook_inline_entity_form_entity_form_alter()
+ * Implements hook_inline_entity_form_entity_form_alter().
  *
- * Performs a pre-render paragraph swap. A new paragraph of the selected_bundle
- * is placed in the workpiece field of a carrier paragraph, in order to allow
- * paragraph behaviors to be accessed in the edit ui.  The carrier/workpiece
- * pair is stored and the carrier is not rendered in view.
+ * Puts a new paragraph of the selected type in the field of the carrier. It is
+ * in a field, so that Paragraphs shows its behaviors. The template of the
+ * carrier only prints the paragraph in it.
  *
- * @see paragraphs_inline_entity_form_extras_theme()
  * @see paragraph--paragraphs-ief-carrier.html.twig
  */
-function paragraphs_inline_entity_form_extras_inline_entity_form_entity_form_alter(array &$entity_form, \Drupal\Core\Form\FormStateInterface &$form_state) {
-  //belt and suspenders intake
-  if (
-    isset($entity_form['#entity']) && $entity_form['#entity']->getEntityTypeId() == 'paragraph' &&
-    isset($form_state->getUserInput()['form_id']) && $form_state->getUserInput()['form_id'] == 'entity_browser_paragraph_items_form' &&
-    isset($form_state->getUserInput()['selected_bundle']) && !empty($form_state->getUserInput()['selected_bundle'])
-  ) {
-
-    $selected_bundle = $form_state->getUserInput()['selected_bundle'];
-    $targ = 'paragraph.' . $selected_bundle . '.default';
-    $workpiece = Paragraph::create(['type' => $selected_bundle]);
-    $entity_form_display = \Drupal::service('entity_type.manager')->getStorage('entity_form_display')->load('paragraph.paragraphs_ief_carrier.default');
-    $selected_bundle_form_display = \Drupal::service('entity_type.manager')->getStorage('entity_form_display')->load($targ);
-
-    $top_widget = $entity_form_display->getRenderer('field_ief_workpiece');
-    $top_widget->setSetting('default_paragraph_type', $selected_bundle);
-    $top_widget_state = $top_widget->getWidgetState($entity_form['#parents'], 'field_ief_workpiece', $form_state);
-    $top_widget_state['paragraphs'][0] = ['entity' => $workpiece, 'display' => $selected_bundle_form_display, 'mode' => 'edit', "original_delta" => 1];
-    $top_widget->setWidgetState($entity_form['#parents'], 'field_ief_workpiece', $form_state, $top_widget_state);
-
-    $paras = $entity_form['#entity']->get('field_ief_workpiece');
-    $paras->setValue([]);
-    $entity_form['field_ief_workpiece'] = $top_widget->form($paras, $entity_form, $form_state);
-
+function paragraphs_inline_entity_form_extras_inline_entity_form_entity_form_alter(array &$entity_form, FormStateInterface $form_state): void {
+  $carrier = $entity_form['#entity'];
+  $type = $form_state->getUserInput()['selected_bundle'] ?? '';
+  if (!$type || $form_state->getFormObject()->getFormId() !== 'entity_browser_paragraph_items_form'
+    || !$carrier instanceof ParagraphInterface || $carrier->bundle() !== 'paragraphs_ief_carrier') {
+    return;
   }
-}
 
-/**
- * Implements hook_theme_suggestions_HOOK_alter()
- *
- * @see paragraphs_inline_entity_form_extras_theme()
- * @see paragraphs-summary--workpiece.html.twig
- */
-function paragraphs_inline_entity_form_extras_theme_suggestions_paragraphs_summary_alter(&$suggestions, array $variables) {
-  if (isset($variables['element']['#array_parents']) and is_array($variables['element']['#array_parents'])) {
-    $parafield = reset($variables['element']['#array_parents']);
-    if ($parafield == 'field_embedded_paragraphs') {
-      $suggestions[] = 'paragraphs_summary__workpiece';
-    }
+  $field_name = 'field_ief_workpiece';
+  $widget = EntityFormDisplay::collectRenderDisplay($carrier, 'default')->getRenderer($field_name);
+  if (!$widget instanceof ParagraphsWidget) {
+    return;
   }
+  $widget->setSetting('default_paragraph_type', $type);
+
+  $parents = $entity_form['#parents'];
+  $paragraph = Paragraph::create(['type' => $type]);
+  $state = ParagraphsWidget::getWidgetState($parents, $field_name, $form_state) ?? [];
+  $state['paragraphs'][0] = [
+    'entity' => $paragraph,
+    'display' => EntityFormDisplay::collectRenderDisplay($paragraph, 'default'),
+    'mode' => 'edit',
+    'original_delta' => 1,
+  ];
+  ParagraphsWidget::setWidgetState($parents, $field_name, $form_state, $state);
+
+  $items = $carrier->get($field_name);
+  $items->setValue([]);
+  $entity_form[$field_name] = $widget->form($items, $entity_form, $form_state);
 }
-
-/**
- * Implements Implements hook_preprocess_HOOK().
- */
-function paragraphs_inline_entity_form_extras_preprocess_paragraphs_summary(&$variables) {
-  //when https://www.drupal.org/project/paragraphs/issues/3157819 is committed we can do this.
-}
-
-/**
- * Checks that the browser type is a paragraph_item.
- * Copied from paragraphs_inline_entity_form module
- *
- * @param $form
- *  The form.
- *
- * @return boolean
- *  True if it is a paragraph_item entity browser.
- */
-function _paragraphs_inline_entity_form_entity_browser_is_paragraph_item($form) {
-  if (isset($form['entity_browser']['#entity_browser'])
-    && $form['entity_browser']['#entity_browser'] == 'paragraph_items') {
-    return TRUE;
-  }
-  if (isset($form['attributes']['data-embed-button'])
-    && $form['attributes']['data-embed-button']['#value'] == 'paragraphs_inline_entity_form') {
-    return TRUE;
-  }
-}
-
-
-

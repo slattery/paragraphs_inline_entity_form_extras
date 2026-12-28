@@ -46,13 +46,13 @@ class Collector {
   }
 
   /**
-   * Finds the paragraphs embedded in an entity and the paragraphs in its fields.
+   * Finds the paragraphs embedded in an entity and in its own paragraphs.
    *
    * @param \Drupal\Core\Entity\ContentEntityInterface $entity
    *   A node, paragraph or library item.
    * @param \SplObjectStorage|null $seen
-   *   The entities that were searched before, so that library items that contain
-   *   each other do not cause endless recursion.
+   *   The entities that were searched before, so that library items that
+   *   contain each other do not cause endless recursion.
    *
    * @return string[]
    *   The UUIDs, keyed by UUID.

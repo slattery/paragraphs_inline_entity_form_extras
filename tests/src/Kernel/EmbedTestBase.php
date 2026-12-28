@@ -137,13 +137,13 @@ abstract class EmbedTestBase extends KernelTestBase {
   /**
    * Loads an entity from the database again.
    *
-   * @template T of \Drupal\Core\Entity\EntityInterface
-   *
    * @param T $entity
    *   The entity.
    *
    * @return T
    *   The stored entity.
+   *
+   * @template T of \Drupal\Core\Entity\EntityInterface
    */
   protected function reload($entity) {
     foreach (['node', 'paragraph'] as $type) {
